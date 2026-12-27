@@ -61,6 +61,8 @@ public sealed class AgentConfig
     public MediaAppsConfig MediaApps { get; set; } = new();
     /// <summary>A Kodi on the local network that Now playing shows too (off by default). The address, the user name and the password stay on this computer.</summary>
     public KodiConfig Kodi { get; set; } = new();
+    /// <summary>A Sonos speaker on the local network that Now playing shows too (off by default). The address stays on this computer.</summary>
+    public SonosConfig Sonos { get; set; } = new();
     public WeatherConfig Weather { get; set; } = new();
     public PingConfig Ping { get; set; } = new();
     public NightConfig Night { get; set; } = new();
@@ -3281,6 +3283,7 @@ public sealed partial class ConfigStore(string path)
         c.Mail = MailConfig.Normalized(c.Mail);
         c.Jellyfin = JellyfinConfig.Normalized(c.Jellyfin);
         c.Kodi = KodiConfig.Normalized(c.Kodi);
+        c.Sonos = SonosConfig.Normalized(c.Sonos);
         c.Isp = IspConfig.Normalized(c.Isp);
         c.Lights = LightsConfig.Normalized(c.Lights);
         c.ComputerTime = ComputerTimeConfig.Normalized(c.ComputerTime);
