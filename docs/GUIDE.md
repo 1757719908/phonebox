@@ -2251,6 +2251,19 @@ to Wi-Fi. **Snooze for 15 minutes** hides the current reminder, and **Mute until
 panel until it is next plugged into the PC over USB. **Dismiss reminders after three seconds** closes each visible
 reminder once for that event.
 
+**Device batteries** shows a list by default. For a 2×2 gauge, choose **Layout › One device** and
+select a device or **This phone**. You can upload a **Device picture** (PNG, WebP or SVG, up to
+512 KB) to replace the symbol inside the gauge. The computer stores the picture and sends it to
+the paired panel for display. If the device stops reporting, the gauge shows a dash until it
+returns. Use separate widgets for several gauges.
+
+If the same model appears twice, the picker shows a short ID and the current percentage to help
+you choose. A cable and a wireless receiver can report separate readings for the same accessory.
+The gauge follows the one you choose. If that connection disappears, select the other one to
+switch. The device ID stays the same across restarts. If you move an exported page to another computer
+or reinstall without the original battery ID key, select the device again. Devices without a usable ID remain in the list. On macOS, a device identified only by its
+registry entry may need to be selected again after reconnecting or restarting the agent.
+
 **Device batteries** (Settings › General, Windows) can also show Corsair wireless headsets, mice and keyboards on
 the Device batteries widget. This is off by default: while it is on, PhoneBox asks their USB receiver, or the device
 on its cable, for the battery level and charging state. Nothing is changed on the device, and iCUE keeps working.
@@ -2266,6 +2279,9 @@ off by default). They answer on their own HID++ 2.0 collection: PhoneBox asks th
 cable, for the battery level and the charging state. Nothing is changed on the device, and G HUB keeps working. A
 mouse that reports only its battery voltage gets a level computed from it, the way the other open-source readers do.
 Headsets such as the G535 and the G733 report a voltage as well, so their level can differ a little from G HUB's.
+A gauge follows the model and device type reported for a Logitech receiver slot. Two units of the same model
+paired to that slot at different times can look identical. Devices on a receiver that report no model appear
+only in the list.
 
 VGN wireless mice (the Dragonfly 3 and F1 V5 families, the 3 MINI and the 3 RT+) can be shown there as well (a fourth
 switch in the same place, also off by default). Their 2.4 GHz dongle answers on a vendor HID collection: PhoneBox asks
