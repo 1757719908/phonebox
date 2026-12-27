@@ -7,11 +7,12 @@ using System.Text;
 namespace PhoneBox.Agent;
 
 // The key belongs to this installation. It never enters config.json, exported pages or panel responses.
-internal sealed class BatteryDeviceIds(string directory)
+/// <param name="pause">Test seam: the wait before a key file that is held is tried again.</param>
+internal sealed class BatteryDeviceIds(string directory, Action? pause = null)
 {
     internal const string FileName = "battery-ids.key";
     private const int KeySize = 32;
-    private readonly Lazy<byte[]?> _key = new(() => LoadOrCreate(Path.Combine(directory, FileName)));
+    private readonly Lazy<byte[]?> _key = new(() => LoadOrCreate(Path.Combine(directory, FileName), pause ?? (() => Thread.Sleep(50))));
 
     internal sealed record Reading(string Name, int Level, string Kind, bool? Charging, string? Id);
 
@@ -23,23 +24,34 @@ internal sealed class BatteryDeviceIds(string directory)
         return new(device.Name, device.Level, device.Kind, device.Charging, id);
     }
 
-    private static byte[]? LoadOrCreate(string path)
+    private const int Tries = 6;
+
+    private static byte[]? LoadOrCreate(string path, Action pause)
     {
-        try
+        // The answer is kept for the whole run. On Windows another start that moves the key into place, or a virus scanner,
+        // can hold the file for a moment.
+        for (var left = Tries - 1; ; left--)
         {
-            if (!File.Exists(path)) CreateKey(path);
-            if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0) return null;
-            using var file = File.OpenRead(path);
-            if (!Private(file) || file.Length != KeySize) return null;
-            var key = new byte[KeySize];
-            file.ReadExactly(key);
-            return key;
+            try { return ReadOrCreate(path); }
+            catch (Exception ex) when (left > 0 && ex is IOException or UnauthorizedAccessException) { pause(); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException or System.Security.SecurityException)
+            {
+                // Preserve the list, but never expose a predictable or temporary device ID.
+                return null;
+            }
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException or System.Security.SecurityException)
-        {
-            // Preserve the list, but never expose a predictable or temporary device ID.
-            return null;
-        }
+    }
+
+    /// <summary>Null for a key file that is there and can't be used: trying again would not change that.</summary>
+    private static byte[]? ReadOrCreate(string path)
+    {
+        if (!File.Exists(path)) CreateKey(path);
+        if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0) return null;
+        using var file = File.OpenRead(path);
+        if (!Private(file) || file.Length != KeySize) return null;
+        var key = new byte[KeySize];
+        file.ReadExactly(key);
+        return key;
     }
 
     private static void CreateKey(string path)

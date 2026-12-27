@@ -63,6 +63,51 @@ public sealed class BatteryDeviceIdsTests : IDisposable
     }
 
     [Fact]
+    public void StartsAtTheSameMomentNeverReplaceEachOthersKey()
+    {
+        // One round in a few hundred went wrong. Windows needs fewer to find its own gap, and longer for each.
+        var rounds = OperatingSystem.IsWindows() ? 150 : 1500;
+        for (var round = 0; round < rounds; round++)
+        {
+            var directory = _directory.CreateSubdirectory(round.ToString()).FullName;
+            using var together = new Barrier(8);
+            var ids = new string?[8];
+            var starts = Enumerable.Range(0, 8).Select(i => new Thread(() =>
+            {
+                together.SignalAndWait();
+                ids[i] = new BatteryDeviceIds(directory).ForPanel(Mouse).Id;
+            })).ToList();
+            starts.ForEach(t => t.Start());
+            starts.ForEach(t => t.Join());
+            Assert.NotNull(Assert.Single(ids.Distinct()));
+        }
+    }
+
+    [Fact]
+    public void AKeyThatAnotherProgramHoldsForAMomentIsReadAfterThat()
+    {
+        var id = Start().ForPanel(Mouse).Id;
+        Assert.NotNull(id);
+        var held = File.Open(KeyPath, FileMode.Open, FileAccess.Read, FileShare.None);
+        var pauses = 0;
+        Assert.Equal(id, new BatteryDeviceIds(_directory.FullName, () => { if (++pauses == 2) held.Dispose(); }).ForPanel(Mouse).Id);
+        Assert.Equal(2, pauses);
+    }
+
+    [Fact]
+    public void AKeyThatStaysHeldGivesNoIdAndADamagedOneIsNotTriedAgain()
+    {
+        Assert.NotNull(Start().ForPanel(Mouse).Id);
+        var pauses = 0;
+        using (File.Open(KeyPath, FileMode.Open, FileAccess.Read, FileShare.None))
+            Assert.Null(new BatteryDeviceIds(_directory.FullName, () => pauses++).ForPanel(Mouse).Id);
+        Assert.Equal(5, pauses);
+        using (var file = File.OpenWrite(KeyPath)) file.SetLength(1);
+        Assert.Null(new BatteryDeviceIds(_directory.FullName, () => pauses++).ForPanel(Mouse).Id);
+        Assert.Equal(5, pauses);
+    }
+
+    [Fact]
     public void AnonymousDevicesDoNotCreateAKeyAndDamagedKeysDoNotProduceIds()
     {
         Assert.Null(Start().ForPanel(new("Mouse", 67, "mouse", false)).Id);
