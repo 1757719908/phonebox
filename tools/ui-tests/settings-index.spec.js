@@ -238,6 +238,42 @@ test('the phone mic says what this system needs: a virtual cable on Windows, Pip
   await expect(page.locator('#phoneMicSetup')).toBeVisible();
 });
 
+test('the call filter is off by default, picks the source Android filters, and gives another source back', async ({ page }) => {
+  const filter = page.getByLabel("Use the phone's call filter", { exact: true });
+  const source = () => page.evaluate(() => cfg.phoneMic.source);
+  const click = () => filter.evaluate((el) => el.click()); // the switch covers its input
+  await openOn(page, 'linux', '#s/device/phoneMic');
+  await expect(filter).not.toBeChecked();
+  await click();
+  expect(await source()).toBe('mic-voice-communication');
+  await click();
+  expect(await source()).toBe('mic-camcorder');
+  // one set in the JSON is not lost by trying the filter
+  await page.evaluate(() => { cfg.phoneMic.source = 'mic-unprocessed'; bindForm(); });
+  await expect(filter).not.toBeChecked();
+  await click();
+  await click();
+  expect(await source()).toBe('mic-unprocessed');
+  await page.evaluate(() => { cfg.phoneMic.source = 'mic-voice-communication'; bindForm(); });
+  await expect(filter).toBeChecked();
+});
+
+test('Revert also forgets a microphone source that was never saved', async ({ page }) => {
+  const filter = page.getByLabel("Use the phone's call filter", { exact: true });
+  await openOn(page, 'linux', '#s/device/phoneMic');
+  await page.evaluate(() => {
+    cfg.phoneMic.source = 'mic-voice-communication';
+    saved = JSON.stringify(cfg);
+    cfg.phoneMic.source = 'mic-unprocessed';
+    bindForm(); changed();
+  });
+  await expect(filter).not.toBeChecked();
+  await page.locator('#revert').click();
+  await expect(filter).toBeChecked();
+  await filter.evaluate((el) => el.click());
+  expect(await page.evaluate(() => cfg.phoneMic.source)).toBe('mic-camcorder');
+});
+
 test('a filter with no match says so and keeps a way back', async ({ page }) => {
   await page.goto('/settings/#s/device/display');
   await page.locator('#idxFilter').fill('zzzz');
