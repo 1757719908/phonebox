@@ -1544,11 +1544,21 @@ function integrationWidget(type, title, endpoint, create, drawn = (data) => data
     } };
   } };
 }
+/**
+ * The OBS mixer inputs to draw (#2685): with no names chosen all of them in OBS's own order, else only those named, in the
+ * order of the names. Spaces around a name don't count. Hiding an input changes nothing in OBS.
+ */
+export function visibleObsInputs(inputs, shown) {
+  const names = [...new Set((Array.isArray(shown) ? shown : []).map(name => String(name).trim()).filter(Boolean))];
+  if (!names.length) return inputs || [];
+  return names.flatMap(name => (inputs || []).filter(input => String(input.name).trim() === name));
+}
 integrationWidget('obs-mixer', 'OBS mixer', 'obs', (root, data, send, o) => {
   // the audio mixers' upright faders, side by side (#1174); horizontal stays the default
   root.classList.toggle('deck-vertical', o.layout === 'vertical');
-  if (!data.inputs?.length) { empty(root, 'No OBS inputs found'); return; }
-  for (const input of data.inputs) {
+  const inputs = visibleObsInputs(data.inputs, o.sources);
+  if (!inputs.length) { empty(root, data.inputs?.length ? 'None of the chosen OBS inputs are available' : 'No OBS inputs found'); return; }
+  for (const input of inputs) {
     const s = slider(tpv('{name} volume', { name: input.name }), value => send('volume', {id:input.id,value}));
     s.set(input.volume || 0); s.input.disabled = input.volume == null;
     const mute = button(input.muted ? tp('Unmute') : tp('Mute'), ()=>send('mute',{id:input.id,enabled:!input.muted}), 'Mute ' + input.name);
