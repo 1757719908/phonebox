@@ -280,6 +280,69 @@ test('after a tap or a key that moves the cursor, what was typed before is not c
   await expect.poll(() => page.evaluate(() => window.__typed)).toEqual(['text=one', 'text=two', 'key=left', 'text=three', 'key=a&mods=ctrl']);
 });
 
+test('long typed input is split into ordered chunks that fit the agent and query limits', async ({ page }) => {
+  const view = await control(page);
+  await view.getByRole('button', { name: 'Keyboard' }).click();
+  const longText = 'a'.repeat(1200);
+  await keyboard(view, '  ' + longText);
+  await expect.poll(() => page.evaluate(() => (window.__typed || []).length)).toBe(3);
+  const sent = await page.evaluate(() => window.__typed);
+  expect(sent.every((q) => q.startsWith('text=') && q.length - 5 <= 500)).toBe(true);
+  expect(sent.map((q) => q.slice(5)).join('')).toBe(longText);
+
+  await page.evaluate(() => { window.__typed.length = 0; });
+  const emojis = '\u{1F600}'.repeat(250);
+  await keyboard(view, '  ' + emojis);
+  await expect.poll(() => page.evaluate(() => (window.__typed || []).length)).toBeGreaterThan(1);
+  const emojiSent = await page.evaluate(() => window.__typed);
+  expect(emojiSent.every((q) => encodeURIComponent(q.slice(5)).length <= 2000)).toBe(true);
+  expect(emojiSent.map((q) => q.slice(5)).join('')).toBe(emojis);
+
+  // trailing control characters discarded by Dictation.Raw() do not emit an empty chunk that would drop follow-up typing
+  await page.evaluate(() => { window.__typed.length = 0; });
+  await keyboard(view, '  ' + 'a'.repeat(500) + '\t');
+  await keyboard(view, '  b');
+  await expect.poll(() => page.evaluate(() => window.__typed)).toEqual(['text=' + 'a'.repeat(500), 'text=b']);
+});
+
+test('pasting resets the keyboard baseline immediately without wiping text typed while the paste runs', async ({ page }) => {
+  const view = await control(page);
+  await view.getByRole('button', { name: 'Keyboard' }).click();
+  const field = view.locator('textarea.cam-type');
+  await keyboard(view, '  hello');
+  await expect.poll(() => page.evaluate(() => window.__typed)).toEqual(['text=hello']);
+
+  // hold bridge.clipboardText as a deferred promise so we can type while the clipboard read is still pending
+  await page.evaluate(() => {
+    window.Android.clipboardText = () => new Promise((resolve) => { window.__resolveClipboard = resolve; });
+  });
+  await view.getByRole('button', { name: 'Clipboard' }).click();
+  await view.getByRole('button', { name: 'Paste on the computer' }).click();
+  // baseline is cleared right away, before the clipboard read finishes
+  await expect(field).toHaveValue('  ');
+  await expect.poll(() => page.evaluate(() => typeof window.__resolveClipboard)).toBe('function');
+
+  // typing while the clipboard read is pending stays in the field and is sent once the paste completes
+  await keyboard(view, '  after');
+  await page.evaluate(() => window.__resolveClipboard('from the phone'));
+  await expect.poll(() => page.evaluate(() => window.__pasted)).toEqual([{ path: '/api/dictate/clipboard?widget=cams%2Fcam', text: 'from the phone' }]);
+  await expect.poll(() => page.evaluate(() => window.__typed)).toEqual(['text=hello', 'text=after']);
+  await expect(field).toHaveValue('  after');
+});
+
+test('explicit key buttons still run after a queued text edit fails', async ({ page }) => {
+  const view = await control(page);
+  await view.getByRole('button', { name: 'Keyboard' }).click();
+  await holdTyping(page);
+  await keyboard(view, '  a');
+  await keyboard(view, '  ab');
+  await view.locator('.cam-keys').getByRole('button', { name: 'Esc' }).click();
+  await expect.poll(() => page.evaluate(() => window.__typed)).toEqual(['text=a']);
+  await answerTyping(page, true);
+  // the dependent diff edit ('b') was dropped, but the explicit Esc button still ran
+  await expect.poll(() => page.evaluate(() => window.__typed)).toEqual(['text=a', 'key=esc']);
+});
+
 test('without the app, a click waits for the move before it while the socket is still down', async ({ page }) => {
   await page.goto('/panel/');
   const seen = await page.evaluate(async () => {
