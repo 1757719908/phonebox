@@ -454,6 +454,7 @@ class MainActivity : Activity(), SensorEventListener {
                 val now = standbyPluggedFrom(intent)
                 if (now == standbyPlugged) return
                 standbyPlugged = now
+                BridgeBatteryJob.refresh(this@MainActivity)
                 Log.i("PhoneBox", "power standby: USB charge -> $now")
                 standbyHandler.removeCallbacks(standbyTick)
                 standbyHandler.post(standbyTick)     // an edge is worth an immediate look, either way round
@@ -1477,6 +1478,7 @@ class MainActivity : Activity(), SensorEventListener {
         startChecks()
         link.trackpadSocket.resume()
         ClipboardService.sync(applicationContext) // Phone bridge: starts, stops or reconnects it to match the switch
+        BridgeBatteryJob.restore(applicationContext)
         if (!hasWeb) return
         resumed = true
         panelInFront = true
@@ -2218,7 +2220,7 @@ class MainActivity : Activity(), SensorEventListener {
             runOnUiThread { startActivity(Intent(this@MainActivity, BridgeActivity::class.java)) }
         }
 
-        /** The panel's overview button on Windows, Linux or offline: opens only the phone's own music setting. */
+        /** On Windows, Linux or offline, leave out the Mac-only clipboard and notifications controls. */
         @JavascriptInterface
         fun openPhoneMedia(key: String) {
             if (!ok(key)) return
