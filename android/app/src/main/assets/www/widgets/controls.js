@@ -462,38 +462,78 @@ function audioDevicesView(box, options) {
 
 const holdLabel = (power) => (power === 'sleep' ? tp('Hold: sleep') : power === 'hibernate' ? tp('Hold: hibernate')
   : power === 'restart' ? tp('Hold: restart') : power === 'shutdown' ? tp('Hold: shutdown') : tp('Hold to talk'));
+// How long an emergency button must be held before it acts, when "Hold to activate" is on (#2686).
+const EMERGENCY_HOLD_MS = 600;
+/**
+ * A press that lasts, by finger, mouse or keyboard: Power controls, Push to talk and the emergency buttons share it.
+ * `start` runs when it begins and `stop` when it ends for whatever reason: letting go, a press taken over by a scroll,
+ * the button or the window losing focus, a hidden page, or the button leaving the screen. Only the finger or key
+ * that began it ends it by letting go. `release` ends it from code, `destroy` also stops listening.
+ */
+function watchPress(b, start, stop) {
+  let down = false, pointer = null, key = null;
+  const release = () => { if (!down) return; down = false; pointer = key = null; b.classList.remove('held'); stop(); };
+  const begin = event => {
+    if (down || b.disabled || event.button > 0) return;
+    event.preventDefault(); down = true; pointer = event.pointerId ?? null; key = event.key ?? null; b.classList.add('held');
+    if (pointer != null) try { b.setPointerCapture(pointer); } catch (_) {}
+    start();
+  };
+  const lift = event => { if (event.pointerId === pointer) release(); };
+  b.onpointerdown = begin; b.onpointerup = lift; b.onpointercancel = lift; b.onlostpointercapture = lift;
+  b.onkeydown = e => { if (!e.repeat && (e.key === ' ' || e.key === 'Enter')) begin(e); };
+  b.onkeyup = e => { if (e.key === key) release(); };
+  b.onblur = release;
+  b.addEventListener('contextmenu', e => e.preventDefault()); // Android's WebView opens a menu on a long press
+  const visibility = () => { if (document.hidden) release(); };
+  const observer = typeof IntersectionObserver === 'function' ? new IntersectionObserver(entries => { if (entries.some(entry => !entry.isIntersecting)) release(); }) : null;
+  observer?.observe(b);
+  window.addEventListener('blur', release); document.addEventListener('visibilitychange', visibility);
+  return {
+    release,
+    destroy() { release(); observer?.disconnect(); window.removeEventListener('blur', release); document.removeEventListener('visibilitychange', visibility); },
+  };
+}
+/** A button that acts only after EMERGENCY_HOLD_MS, with a caption that says so (#2686). */
+function heldButton(box, label, action) {
+  const b = h('button', 'deck-hold', label); b.type = 'button';
+  let timer = 0;
+  const press = watchPress(b, () => {
+    timer = setTimeout(async () => {
+      press.release(); haptic(); b.disabled = true;
+      try { await action(); } catch (e) { fail(e); } finally { b.disabled = false; }
+    }, EMERGENCY_HOLD_MS);
+  }, () => clearTimeout(timer));
+  box.append(b, h('div', 'deck-caption', tp('Hold to activate')));
+  return press;
+}
 function hold(box, options, power = null) {
   const b = h('button', 'deck-hold', holdLabel(power)); b.type = 'button';
   b.disabled = true;
   const status = h('div', 'deck-caption', power ? tp('Hold for 2 seconds') : tp('Release to restore the microphone')); box.append(b, status);
-  let held = false, lease = null, timer = 0, renewal = 0, device = null;
-  const end = async () => {
-    held = false; clearTimeout(timer); clearInterval(renewal); b.classList.remove('held');
-    const old = lease; lease = null;
+  let held = false, lease = null, timer = 0, renewal = 0, device = null, turn = 0;
+  const giveBack = async old => {
     if (old && !power) try { await deckCommand('ptt', { op: 'end', lease: old }); } catch (_) { /* the server lease expires independently */ }
   };
-  const begin = async event => {
-    if (held || b.disabled) return;
-    event.preventDefault(); held = true; b.classList.add('held');
-    if (event.pointerId != null) try { b.setPointerCapture(event.pointerId); } catch (_) {}
+  const stop = () => {
+    held = false; clearTimeout(timer); clearInterval(renewal);
+    const old = lease; lease = null; giveBack(old);
+  };
+  const start = async () => {
+    held = true; const mine = ++turn;
     try {
       const result = await deckCommand(power ? 'power-arm' : 'ptt', { id: power || device, op: 'begin' });
+      // let go meanwhile, or pressed again: this answer belongs to a press that is over
+      if (!held || mine !== turn) { giveBack(result.lease); return; }
       lease = result.lease;
-      if (!held) { await end(); return; }
       if (power) timer = setTimeout(async () => {
         try { await deckCommand('power', { id: power, lease }); status.textContent = tp('Power action scheduled'); } catch (e) { fail(e); }
-        await end();
+        press.release();
       }, 1700);
-      else renewal = setInterval(() => deckCommand('ptt', { op: 'renew', lease }).catch(end), 1000);
-    } catch (e) { fail(e); await end(); }
+      else renewal = setInterval(() => deckCommand('ptt', { op: 'renew', lease }).catch(() => { if (mine === turn) press.release(); }), 1000);
+    } catch (e) { fail(e); if (mine === turn) press.release(); }
   };
-  b.onpointerdown = begin; b.onpointerup = end; b.onpointercancel = end; b.onlostpointercapture = end;
-  b.onkeydown = e => { if (!e.repeat && (e.key === ' ' || e.key === 'Enter')) begin(e); };
-  b.onkeyup = end;
-  const visibility = () => { if (document.hidden) end(); };
-  const observer = typeof IntersectionObserver === 'function' ? new IntersectionObserver(entries => { if (entries.some(entry => !entry.isIntersecting)) end(); }) : null;
-  observer?.observe(b);
-  window.addEventListener('blur', end); document.addEventListener('visibilitychange', visibility);
+  const press = watchPress(b, start, stop);
   return {
     render(data) {
       device = options.device || data.audio?.devices?.find(d => d.direction === 'input' && d.default)?.id;
@@ -502,7 +542,7 @@ function hold(box, options, power = null) {
         : audioUnavailable(data) ? data.audio.error || tp('Audio is unavailable on this computer')
         : onlyOnWindows(data) ? tp('Microphone control is only on Windows for now') : tp('No microphone is available');
     },
-    destroy() { end(); observer?.disconnect(); window.removeEventListener('blur', end); document.removeEventListener('visibilitychange', visibility); },
+    destroy: press.destroy,
   };
 }
 
@@ -1401,11 +1441,13 @@ export function registerDeckWidget(type, title, mode = type) {
       else if (mode === 'listen') component = listening(box, `${page.id}/${w.id}`, o, heading);
       else if (['remote', 'seek', 'modes'].includes(mode)) render = mediaView(box, o, mode, heading);
       else if (mode === 'panic' || mode === 'mics-camera-off') {
-        box.append(mode === 'panic' ? button(tp('Mute audio + microphones'), () => deckCommand('panic'))
-          : button(tp('Mute microphones + stop OBS camera'), micsCameraOff));
+        const label = mode === 'panic' ? tp('Mute audio + microphones') : tp('Mute microphones + stop OBS camera');
+        const action = mode === 'panic' ? () => deckCommand('panic') : micsCameraOff;
+        const press = o.longPress === true ? heldButton(box, label, action) : null;
+        if (!press) box.append(button(label, action));
         // shown only while there is something to open again, so the widget looks as before until it is used
         const unmute = button(tp('Unmute microphones'), micsOn); unmute.hidden = true; box.append(unmute);
-        render = data => { unmute.hidden = !(data.micsToUnmute > 0); };
+        component = { render(data) { unmute.hidden = !(data.micsToUnmute > 0); }, destroy() { press?.destroy(); } };
       }
       else if (mode === 'desktops') box.append(button(tp('← Desktop'), () => deckCommand('desktop', { value: -1 })), button(tp('Desktop →'), () => deckCommand('desktop', { value: 1 })));
       else if (mode === 'system') box.append(button(tp('Lock'), () => deckCommand('lock')), button(tp('Display off'), () => deckCommand('monitor-off')));
