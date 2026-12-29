@@ -36,9 +36,14 @@ Windows, Linux and macOS. No root, PhoneBox account or cloud service required.</
 
 <p align="center">
   <a href="https://ersinkoc.github.io/phonebox/"><b>Try the live demo</b></a> ·
-  <a href="#windows-installer"><b>Download for Windows</b></a> ·
   <a href="https://github.com/ersinkoc/phonebox/releases/latest"><b>All downloads</b></a> ·
   <a href="#quick-start"><b>Quick start</b></a>
+</p>
+
+<p align="center">
+  <a href="#windows-installer"><img src="https://img.shields.io/badge/Install%20on-Windows-0078d4?style=for-the-badge" alt="Install on Windows"></a>
+  <a href="#linux"><img src="https://img.shields.io/badge/Install%20on-Linux-b45309?style=for-the-badge" alt="Install on Linux"></a>
+  <a href="#macos"><img src="https://img.shields.io/badge/Install%20on-macOS-374151?style=for-the-badge" alt="Install on macOS"></a>
 </p>
 
 <p align="center">
@@ -108,7 +113,7 @@ terminal, or use the setup script below, which offers to install it. **Wi-Fi** w
 The installer does not install the phone app either: with the phone connected over USB, choose
 **General → Install the phone app** in the settings.
 
-#### Setup script
+#### Windows setup script
 
 **Windows 10/11 x64 or Windows 11 ARM64** — paste into a normal PowerShell window:
 
@@ -116,11 +121,33 @@ The installer does not install the phone app either: with the phone connected ov
 irm https://raw.githubusercontent.com/ersinkoc/phonebox/main/setup.ps1 | iex
 ```
 
-**Linux or macOS** — run as your own user:
+#### Linux
+
+For **x64 and ARM64** with glibc. Paste into a terminal, as your own user and without `sudo`:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/ersinkoc/phonebox/main/setup.sh | bash
 ```
+
+Or install the `.deb` (Debian, Ubuntu) or `.rpm` (Fedora, openSUSE) from the
+[latest release](https://github.com/ersinkoc/phonebox/releases/latest) with your package manager, then turn PhoneBox on for
+yourself with `systemctl --user enable --now phonebox`. See [Linux packages](docs/GUIDE.md#linux-packages-deb-and-rpm).
+
+#### macOS
+
+For **Apple silicon and Intel**. Paste into Terminal, as your own user and without `sudo`:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/ersinkoc/phonebox/main/setup.sh | bash
+```
+
+Or use the app: download `PhoneBox-<version>-osx-arm64.dmg` (Apple silicon) or `PhoneBox-<version>-osx-x64.dmg` (Intel)
+from the [latest release](https://github.com/ersinkoc/phonebox/releases/latest) and drag `PhoneBox.app` to Applications. It
+is not notarized, so macOS blocks its first start: open it once, then allow it under *System Settings › Privacy &
+Security › Open Anyway*. The app does not include adb, which a **USB** connection needs; [Homebrew](#other-ways) installs both.
+If the setup script has already installed PhoneBox, [stop that agent first](docs/SETUP.md#other-ways-to-install).
+
+#### What the setup script does
 
 The script downloads the latest release, checks its SHA-256 checksum, offers missing dependencies and start-at-login,
 and opens the settings at <http://127.0.0.1:8765>. It can also install the Android app over USB.
@@ -157,6 +184,8 @@ For automatic USB/Wi-Fi fallback, enable Wi-Fi and connect the phone over USB on
 Open <http://127.0.0.1:8765> (or double-click the Windows tray icon). Under **Pages**, choose a template, drag and
 resize widgets, then **Save**. Use **Live preview** to see unsaved edits with live data.
 Swipe, tap the page dots or use the phone's volume keys to move between pages.
+
+<a id="other-ways"></a>
 
 <details>
 <summary><b>Other installation methods</b></summary>
