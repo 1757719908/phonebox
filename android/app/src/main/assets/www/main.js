@@ -4237,10 +4237,10 @@ export function buildDots() {
   });
   // each dot is a finger-sized button that goes to its page; the dot itself stays the small <i> inside
   const dot = (p, i) => {
-    const b = h('button', 'dot', h('i'), p.icon ? h('span', 'dot-ic', rich(p.icon)) : null, h('span', 'dot-nm', p.title || `${i + 1}`));
+    const b = h('button', 'dot', h('i'), p.icon ? h('span', 'dot-ic', rich(p.icon)) : null, h('span', 'dot-nm', shownPageTitle(p) || `${i + 1}`));
     b.type = 'button';
     b.dataset.i = i;
-    b.pbName = `${i + 1} · ${`${p.icon || ''} ${p.title || ''}`.trim()}`;
+    b.pbName = `${i + 1} · ${`${p.icon || ''} ${shownPageTitle(p)}`.trim()}`;
     b.setAttribute('aria-label', b.pbName);
     return b;
   };
@@ -4557,7 +4557,10 @@ let navTimer = 0;
 let lastAutoSwitch = 0;
 let lastNav = 0;              // last automatic switch (for the idle timer)
 const dsp = () => cfg.display || {};
-const pageLabel = (i) => { const p = pages[i]; return p ? `${p.icon || ''} ${p.title}`.trim() : ''; };
+// A template page's title is the panel's own, so tp() translates it into the interface language (p.titleFromTemplate);
+// a title the user typed stays exactly as typed, also when it happens to be a word of the catalog.
+const shownPageTitle = (p) => (p && p.titleFromTemplate ? tp(p.title || '') : p.title || '');
+const pageLabel = (i) => { const p = pages[i]; return p ? `${p.icon || ''} ${shownPageTitle(p)}`.trim() : ''; };
 
 export function requestPage(d) {
   if (PREVIEW) return;
@@ -4828,7 +4831,7 @@ function showPageName(i, hold = false) {
   clearTimeout(titleTimer);
   const p = pages[i];
   if (!p || pages.length < 2) { el.classList.remove('on'); return; }
-  el.replaceChildren(rich(`${p.icon || ''} ${p.title}`.trim()));
+  el.replaceChildren(rich(`${p.icon || ''} ${shownPageTitle(p)}`.trim()));
   el.classList.add('on');
   if (!hold) titleTimer = setTimeout(() => el.classList.remove('on'), 900);
 }
@@ -4932,7 +4935,7 @@ export function openOverview() {
     // Tracks follow the same grid as the icons, even when the page layout was not rebuilt after a resize.
     map.style.gridTemplateColumns = `repeat(${g.cols}, 1fr)`;
     map.style.gridTemplateRows = `repeat(${g.rows}, 1fr)`;
-    const t = h('button', 'ov-tile' + (i === curPage ? ' on' : ''), map, h('div', 'ov-name', h('b', null, `${i + 1}`), rich(` ${p.icon || ''} ${p.title}`)));
+    const t = h('button', 'ov-tile' + (i === curPage ? ' on' : ''), map, h('div', 'ov-name', h('b', null, `${i + 1}`), rich(` ${p.icon || ''} ${shownPageTitle(p)}`)));
     t.addEventListener('click', (e) => { e.stopPropagation(); haptic(); closeOverview(); goPage(i, true); });
     return t;
   };
