@@ -18,6 +18,19 @@ task's token and credit totals in its details (today, this month, models used)**
 details panel; it needs **Show WorkBuddy sessions** on too, since the card lives there. The PRIVACY row for WorkBuddy in
 [PRIVACY.md](../PRIVACY.md) lists what the agent reads and what it does not.
 
+**Preset tiers** (Settings › General › WorkBuddy) let you turn on a named set of switches in one pick, so
+"I turned on WorkBuddy" cannot leave a switch off. The tiers are:
+
+- **Watch only** — turns on the read-only views: sessions, today's card, task progress and usage.
+- **Watch + approve** — adds phone approvals and answer-elicitation forms.
+- **Everything** — also uses the phone only when away.
+
+Picking a tier writes every switch it covers — including turning off the ones the tier does not use — and the
+pick is derived from the switches on every page load: a set that matches a tier shows that tier, anything else
+shows **Custom**. Picking **No preset** writes nothing — every switch keeps its own value. **Always allow** and
+**Show step, file and chat names** are never touched by any tier: they are set by hand only. ProgressDetail, the
+timeouts and QuickReplies are not part of any tier: they keep their own values whatever the preset.
+
 A **today card** above the session list shows, for the computer's local day, how many tasks reached *completed*, how
 many files turns changed, and the added and removed line totals — four figures and a live count of working
 WorkBuddy chats. It needs **both** *Show WorkBuddy sessions* and *Show today's totals* on, and reads the same two
