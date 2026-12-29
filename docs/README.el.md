@@ -93,7 +93,7 @@ Windows, Linux και macOS. Χωρίς root, λογαριασμό PhoneBox ή �
 
 #### Script εγκατάστασης
 
-**Windows 10/11 x64** — επικολλήστε σε ένα κανονικό παράθυρο PowerShell:
+**Windows 10/11 x64 ή Windows 11 ARM64** — επικολλήστε σε ένα κανονικό παράθυρο PowerShell:
 
 ```powershell
 irm https://raw.githubusercontent.com/ersinkoc/phonebox/main/setup.ps1 | iex
@@ -167,7 +167,7 @@ curl -fsSL https://raw.githubusercontent.com/ersinkoc/phonebox/main/setup.sh | b
 
 | | Windows | Linux | macOS |
 |---|---|---|---|
-| Εκδόσεις (builds) | x64 | x64 / ARM64, glibc | Apple silicon / Intel |
+| Εκδόσεις (builds) | x64 / ARM64 (Windows 11) | x64 / ARM64, glibc | Apple silicon / Intel |
 | CPU, RAM, δίσκοι, δίκτυο, διεργασίες | ✓ | ✓ | ✓ |
 | Δεδομένα GPU | Μετρητές Windows· NVIDIA μέσω `nvidia-smi`· επιπλέον αισθητήρες μέσω [LibreHardwareMonitor](SETUP.md#librehardwaremonitor-on-windows) | NVIDIA / AMD· ρολόι Intel | Apple silicon, όταν τα εκθέτει το macOS |
 | Πολυμέσα | Συνεδρίες πολυμέσων του συστήματος | `playerctl` | `nowplaying-cli`· εναλλακτικά Spotify / Music |
@@ -175,7 +175,7 @@ curl -fsSL https://raw.githubusercontent.com/ersinkoc/phonebox/main/setup.sh | b
 | Διεπαφή πράκτορα | Εικονίδιο στην περιοχή ειδοποιήσεων + ρυθμίσεις στον browser | Ρυθμίσεις στον browser | Ρυθμίσεις στον browser |
 
 Τα widgets εξαρτώνται από το υλικό του υπολογιστή, τα εγκατεστημένα εργαλεία και τα δικαιώματα. Οι προηγμένες λειτουργίες του Control Deck έχουν
-[τις δικές τους απαιτήσεις πλατφόρμας](CONTROL-DECK.md). Για Windows ARM και Linux με musl (όπως το Alpine) δεν υπάρχουν
+[τις δικές τους απαιτήσεις πλατφόρμας](CONTROL-DECK.md). Τα Windows σε ARM απαιτούν Windows 11. Για Linux με musl (όπως το Alpine) δεν υπάρχουν
 εκδόσεις. Δείτε τον [πλήρη πίνακα συμβατότητας](SETUP.md#what-works-where).
 
 ## Τεκμηρίωση
