@@ -1994,7 +1994,7 @@ public static class WorkFeed
     // again; the config file itself never leaves this computer). WorkBuddy rows are only sent
     // while sessions are shared, so the switches ride along every "work" frame for the card to read.
     public static object Build(SessionMonitor sessions, GitHubMonitor gh, WorkBuddyConfig? workbuddy = null,
-        bool hookInstalled = false, string? homeDir = null, HermesConfig? hermes = null, WorkBuddyReceipts? receipts = null)
+        bool hookInstalled = false, string? homeDir = null, HermesConfig? hermes = null, WorkBuddyReceipts? receipts = null, int? currentPort = null)
     {
         // one published read for both the rows and the progress keyed by them: two Snapshot() calls could answer
         // across a refresh, and a progress entry would then name a row this frame does not carry
@@ -2014,6 +2014,11 @@ public static class WorkFeed
                 // user sees no new UI at all). Folder existence is the whole question:
                 // the same check the readers themselves gate on.
                 editions = Editions(homeDir),
+                // whether the hook commands in the settings files point at this agent's
+                // port: true when a match is found, false when a file was read but none
+                // matched, null when no file could be read (the self-check card shows
+                // unknown, never a false "on").
+                hookPortMatches = currentPort is null ? null : WorkBuddyDoctor.PortMatchesCached(currentPort.Value),
                 // the latest silent-path receipt: why a prompt was left to WorkBuddy's own window
                 // instead of the phone, as a stable code and the moment it happened. Null when
                 // nothing was skipped since the agent started. The count is how many skips have
