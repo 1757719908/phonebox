@@ -2318,8 +2318,10 @@
         notes: '- Night screen: a *flashlight* option lights the phone\'s flash\n  or a white screen for a few minutes.' },
     ] });
     if (path === '/api/stocks') return json({ quotes: [
-      { code: 'sh000001', name: 'Shanghai Composite', price: 3375.21, change: 17.12, changePct: 0.51 },
-      { code: 'hk00700', name: '腾讯控股', englishName: 'TENCENT', price: 410.8, change: -1.2, changePct: -0.29 },
+      { code: 'sh000001', name: 'Shanghai Composite', market: 'A', time: '20260102150003', price: 3375.21, change: 17.12, changePct: 0.51 },
+      { code: 'hk00700', name: '腾讯控股', englishName: 'TENCENT', market: 'HK', time: '2026/01/02 16:08:00', price: 410.8, change: -1.2, changePct: -0.29 },
+      { code: 'usaapl', name: 'Apple', market: 'US', time: '2026-01-02 16:00:01', price: 190.1, change: 1.2, changePct: 0.63 },
+      { code: 'sh600000', name: 'SPDB', market: 'A', time: '20260102150003', price: 7.1, change: 0.05, changePct: 0.71 },
     ], updated: now() });
     if (path === '/api/stocks/minutes') {
       if (q.get('code') === 'sh000001') return json({
@@ -2329,6 +2331,14 @@
       if (q.get('code') === 'hk00700') return json({
         points: [['0930', 412], ['0935', 411.25], ['0940', 411.4], ['0945', 410.8]],
         prevClose: 412, updated: now(),
+      });
+      if (q.get('code') === 'usaapl') return json({
+        points: [['0930', 188.9], ['0935', 189.4], ['0940', 189.2], ['0945', 190.1]],
+        prevClose: 188.9, updated: now(),
+      });
+      if (q.get('code') === 'sh600000') return json({
+        points: [['0930', 7.05], ['0935', 7.08], ['0940', 7.07], ['0945', 7.1]],
+        prevClose: 7.05, updated: now(),
       });
       return json({ error: 'code not in watchlist' }, 404);
     }
