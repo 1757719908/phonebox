@@ -5714,7 +5714,7 @@ window.onAndroidBack = () => {
   else if (curPage !== homeIndex()) goPage(homeIndex(), true);
   else openOverview();
 };
-window.addEventListener('resize', () => {
+function handlePanelResize() {
   // the browser runs the resize steps before the fullscreen steps, so this can come before fullscreenchange
   rememberFullscreenWebFrame();
   if (document.fullscreenElement?.matches('iframe.html-frame') && fullscreenWebFrames.has(document.fullscreenElement)) {
@@ -5722,7 +5722,16 @@ window.addEventListener('resize', () => {
     return;
   }
   layoutResizedPanel();
-});
+}
+// Keep resize synchronous so paused clocks and scroll-coupled curPage stay accurate; Safari 15 can also
+// finish updating its viewport after the last rotation resize, so settle once more on orientationchange.
+let layoutOrientationWait = 0;
+function layoutAfterOrientationSettles() {
+  clearTimeout(layoutOrientationWait);
+  layoutOrientationWait = setTimeout(() => requestAnimationFrame(handlePanelResize), 120);
+}
+window.addEventListener('resize', handlePanelResize);
+window.addEventListener('orientationchange', layoutAfterOrientationSettles);
 
 let lastMoveTouch = 0;
 function noteMove() {
