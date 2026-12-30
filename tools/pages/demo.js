@@ -1580,6 +1580,49 @@
         : view === 'important' ? c.star : view === 'planned' ? c.date : true));
       return json({ enabled: true, snapshot: { connected: true, cards } });
     }
+    // Task board with Todoist: made-up tasks across Inbox and projects (supports test, complete and open in demo)
+    if (path === '/api/todoist/test' && method === 'POST') {
+      const sent = parse(body) || {}, stored = (await config()).todoist || {};
+      const token = sent.token === undefined || sent.token === null ? stored.token : String(sent.token).trim();
+      if (!token) return json({ ok: false, errorKind: 'setup' });
+      return json({ ok: true, errorKind: null, projects: 2, tasks: 4, inbox: 3, statusCode: 200 });
+    }
+    if (path === '/api/todoist' || path === '/api/todoist/complete' || path === '/api/todoist/open') {
+      const c = await config(), board = panelWidget(c, q.get('widget'), 'trello');
+      if (board?.options?.source !== 'todoist') return json({}, 404);
+      const canComplete = board.options.completeTodoist === true;
+      const canOpen = board.options.openTodoist === true;
+      const done = new Set(store.get('pb-demo-todoist-done', []));
+      if (path === '/api/todoist/complete' && method === 'POST') {
+        const task = q.get('task');
+        if (!canComplete || !task || q.get('list') !== 'demo') return json({ ok: false }, 404);
+        done.add(task);
+        store.set('pb-demo-todoist-done', [...done]);
+        return json({ ok: true });
+      }
+      if (path === '/api/todoist/open' && method === 'POST') {
+        const task = q.get('task');
+        if (!canOpen || (task && q.get('list') !== 'demo')) return json({ ok: false }, 400);
+        return json({ ok: true });
+      }
+      const day = (offset) => {
+        const d = new Date(now());
+        d.setDate(d.getDate() + offset);
+        return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-');
+      };
+      const view = ['inbox', 'today', 'planned', 'all'].includes(board.options.todoistView) ? board.options.todoistView : 'inbox';
+      const today = day(0);
+      const handle = canComplete || canOpen;
+      const all = [
+        { name: 'Send project proposal', list: 'Inbox', inbox: true, date: day(-1), star: true, priority: 4, task: '00000000-0000-0000-0000-000000000001' },
+        { name: 'Review pull requests', list: 'Inbox', inbox: true, date: today, star: false, priority: 3, task: '00000000-0000-0000-0000-000000000002' },
+        { name: 'Buy coffee beans', list: 'Inbox', inbox: true, date: null, star: false, priority: 1, task: '00000000-0000-0000-0000-000000000003' },
+        { name: 'Prepare sprint demo', list: 'Work', inbox: false, date: day(2), star: false, priority: 2, task: '00000000-0000-0000-0000-000000000004' },
+      ].filter((x) => !done.has(x.task))
+        .filter((x) => view === 'inbox' ? x.inbox : view === 'today' ? (x.date && x.date <= today) : view === 'planned' ? !!x.date : true)
+        .map(({ name, list, date, star, priority, task }) => ({ name, list, date, star, priority, task: handle ? task : null }));
+      return json({ enabled: c.todoist?.enabled !== false, canComplete, canOpen, list: 'demo', snapshot: { connected: true, errorKind: null, updated: now() - 60000, cards: all } });
+    }
     // Task board with Jira or Linear: made-up issues (an overdue one, one due today, one in six days, one without a date)
     const tracker = (path.match(/^\/api\/(jira|linear)(?:\/open)?$/) || [])[1];
     if (tracker) {
@@ -1610,7 +1653,7 @@
       const day = 86_400_000, t0 = new Date(); t0.setHours(17, 0, 0, 0);
       const card = (id, name, due, board, list, labels = [], done = false) => ({ id: id.repeat(24), name, due, done, board, list, labels });
       // as the agent: a tap opens a card only while a Task board widget has "Open cards on the PC" on
-      const canOpen = shownWidgets(await config()).some((w) => w.type === 'trello' && !['todo', 'github', 'jira', 'linear'].includes(w.options?.source) && w.options?.open === true);
+      const canOpen = shownWidgets(await config()).some((w) => w.type === 'trello' && !['todo', 'github', 'jira', 'linear', 'todoist'].includes(w.options?.source) && w.options?.open === true);
       return json({ enabled: true, canOpen, snapshot: { connected: true, error: null, updated: now() - 60000, checked: now() - 60000, cards: [
         card('a', 'Send the invoice', t0.getTime() - 2 * day, 'Work', 'Doing', [{ name: 'Urgent', color: 'red' }]),
         card('b', 'Review the release notes', t0.getTime(), 'Work', 'Review', [{ name: 'Docs', color: 'blue' }]),
@@ -2246,7 +2289,7 @@
     if (path === '/api/settings/file') return json(window.__demoSettingsFile || { ignored: [], kept: null });
     if (path === '/api/settings') {
       if (method === 'PUT') {
-        const { jellyfin: old = {}, kodi: oldKodi = {} } = await config(); // read first: nothing is waited for between the version check and the save
+        const { jellyfin: old = {}, kodi: oldKodi = {}, todoist: oldTodoist = {} } = await config(); // read first: nothing is waited for between the version check and the save
         // a save over settings that changed since this page loaded them is refused, as by the agent (X-Config-Version)
         const loaded = headers.get('X-Config-Version');
         if (loaded && +loaded !== cfgVersion()) return json({ error: 'The settings were changed in another tab or window after this one loaded them. Reload the page to see them; the changes made here were not saved.' }, 409);
@@ -2276,6 +2319,12 @@
           delete k.passwordSet;
           k.port = port(k);
         }
+        if (c.todoist) { // write-only personal API token: omitted keeps stored one, "" clears it
+          const td = c.todoist;
+          td.token = (td.token ?? oldTodoist.token)?.trim() || '';
+          if (!td.token) delete td.token;
+          delete td.tokenSet;
+        }
         if (Array.isArray(c.lights?.elgato)) { // as LightsConfig.Normalized: an id stays when its light is renamed, and no two are the same
           const ids = new Set();
           for (const l of c.lights.elgato) if (!/^[a-z0-9-]{1,48}$/.test(l.id || '') || ids.has(l.id)) delete l.id; else ids.add(l.id);
@@ -2293,6 +2342,7 @@
       const shown = JSON.parse(JSON.stringify(await config()));
       if (shown.jellyfin) { shown.jellyfin.apiKeySet = !!shown.jellyfin.apiKey; delete shown.jellyfin.apiKey; }
       if (shown.kodi) { shown.kodi.passwordSet = !!shown.kodi.password; delete shown.kodi.password; }
+      if (shown.todoist) { shown.todoist.tokenSet = !!shown.todoist.token; delete shown.todoist.token; }
       return json(shown, 200, { 'X-Config-Version': String(cfgVersion()), 'X-GitHub-Wanted': githubWanted(shown) ? '1' : '0' });
     }
     if (path === '/api/games/rtss/measure' && method === 'POST') { demoRtss.state = 'measuring'; return json(demoRtssSnapshot(false)); }
