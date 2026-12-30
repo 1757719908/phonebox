@@ -9,7 +9,8 @@ public sealed record PhoneRoute(string Why);
 /// Which routes answer on the phone's ports (the USB tunnel and Wi-Fi). <see cref="Lan.AllowedOverLan"/> and the lists
 /// beside it decide that by path, partly by prefix, so a route added under an allowed prefix is open to the phone by itself.
 /// Each such route therefore says so where it is defined, <c>app.ForPhone("why").MapGet(...)</c>, and <see cref="Problems"/>
-/// compares the marks with the lists: CI runs the agent with <see cref="CheckArgument"/>, which fails when they differ.
+/// compares the marks with the lists: CI runs the agent with <see cref="CheckArgument"/>, which fails when they differ. On the
+/// phone's ports an unmarked route is refused as well (<see cref="RefuseUnmarked"/>).
 /// </summary>
 public static class PhoneRoutes
 {
@@ -21,6 +22,20 @@ public static class PhoneRoutes
         ArgumentException.ThrowIfNullOrWhiteSpace(why);
         return app.MapGroup("").WithMetadata(new PhoneRoute(why));
     }
+
+    /// <summary>
+    /// After <see cref="RequestGate"/>: on any port but the local one, an <c>/api</c> route without the mark answers 403, even
+    /// where a list allows its path. Anything else goes on as the gate left it, also a path without a route (404) or a
+    /// method no route has (405).
+    /// </summary>
+    internal static Func<HttpContext, RequestDelegate, Task> RefuseUnmarked(int localPort, ILogger log) => (ctx, next) =>
+    {
+        if (ctx.Connection.LocalPort == localPort || !ctx.Request.Path.StartsWithSegments("/api")
+            || ctx.GetEndpoint() is not RouteEndpoint route || route.Metadata.GetMetadata<PhoneRoute>() is not null) return next(ctx);
+        log.LogWarning("refused on a phone port: {Route} is not marked with ForPhone", route.RoutePattern.RawText);
+        ctx.Response.StatusCode = StatusCodes.Status403Forbidden;
+        return Task.CompletedTask;
+    };
 
     /// <summary>
     /// Whether any key opens this path on a phone port: the phone's, a paired browser's, the webhook key, another
@@ -35,8 +50,7 @@ public static class PhoneRoutes
     {
         var problems = new List<string>();
         var all = Api(endpoints).ToList();
-        // what stands at each place of the paths: a parameter there also takes these, "/api/{section}/debug" is "/api/media/debug"
-        var words = all.SelectMany(r => r.Path.Value!.Split('/').Select((word, at) => (word, at))).Distinct().ToLookup(w => w.at, w => w.word);
+        var words = Words(all.Select(r => r.Path));
         foreach (var (route, methods, _) in all)
         {
             var marked = route.Metadata.GetMetadata<PhoneRoute>() is not null;
@@ -59,11 +73,12 @@ public static class PhoneRoutes
         foreach (var p in problems) output.WriteLine(p);
         if (problems.Count > 0) return 1;
         var marked = 0;
-        foreach (var (route, methods, path) in Api(all).OrderBy(r => r.Route.RoutePattern.RawText, StringComparer.Ordinal))
+        var words = Words(Api(all).Select(r => r.Path));
+        foreach (var (route, methods, _) in Api(all).OrderBy(r => r.Route.RoutePattern.RawText, StringComparer.Ordinal))
         {
             if (route.Metadata.GetMetadata<PhoneRoute>() is not { } mark) continue;
             marked++;
-            var browser = methods.Any(m => BrowserPanel.AllowedForBrowser(path, m)) ? " [browser too]" : "";
+            var browser = Samples(route.RoutePattern, words).Any(p => methods.Any(m => BrowserPanel.AllowedForBrowser(p, m))) ? " [browser too]" : "";
             output.WriteLine($"{string.Join(',', methods)} {route.RoutePattern.RawText}{browser}: {mark.Why}");
         }
         output.WriteLine($"phone routes: {marked} marked, all as the lists have them");
@@ -81,6 +96,10 @@ public static class PhoneRoutes
             yield return (route, methods, path);
         }
     }
+
+    /// <summary>What stands at each place of the paths: a parameter there also takes these, "/api/{section}/debug" is "/api/media/debug".</summary>
+    private static ILookup<int, string> Words(IEnumerable<PathString> paths) =>
+        paths.SelectMany(p => p.Value!.Split('/').Select((word, at) => (word, at))).Distinct().ToLookup(w => w.at, w => w.word);
 
     /// <summary>
     /// The paths the route answers with each parameter as "1" and as every word another route has at its place. A parameter

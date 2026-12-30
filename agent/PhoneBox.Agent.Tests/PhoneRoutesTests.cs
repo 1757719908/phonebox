@@ -102,11 +102,32 @@ public sealed class PhoneRoutesTests
         Assert.Equal("a test", route.Metadata.GetMetadata<PhoneRoute>()?.Why);
     }
 
+    [Theory]
+    [InlineData(8765, "/api/widget/a/b/option", false, true)] // this computer's own port
+    [InlineData(8766, "/api/widget/a/b/option", false, false)] // a phone's port: allowed by its prefix, but not marked
+    [InlineData(8766, "/api/widget/a/b/option", true, true)]
+    [InlineData(8766, "/panel/main.js", false, true)] // the browser panel's files are the gate's business
+    [InlineData(8766, "/api/none", null, true)] // no route: the answer stays 404
+    public async Task AnUnmarkedRouteIsRefusedOnAPhonePort(int port, string path, bool? marked, bool goesOn)
+    {
+        var ctx = new DefaultHttpContext();
+        ctx.Connection.LocalPort = port;
+        ctx.Request.Path = path;
+        if (marked is { } m) ctx.SetEndpoint(Assert.Single(Routes(app => (m ? app.ForPhone("a test") : app).MapGet(path, () => ""))));
+        var log = new ListLogger<PhoneRoutesTests>();
+        var went = false;
+        await PhoneRoutes.RefuseUnmarked(8765, log)(ctx, _ => { went = true; return Task.CompletedTask; });
+        Assert.Equal(goesOn, went);
+        Assert.Equal(goesOn ? 200 : 403, ctx.Response.StatusCode);
+        Assert.Equal(goesOn ? 0 : 1, log.Lines.Count);
+    }
+
     [Fact]
     public void TheCommandListsTheRoutesOrFails()
     {
         var ok = new StringWriter();
-        Assert.Equal(0, PhoneRoutes.Check(Routes(app => { app.ForPhone("the state").MapGet("/api/state", () => ""); app.ForPhone("keys").MapPost("/api/numpad/{key}", () => ""); }), ok));
+        Assert.Equal(0, PhoneRoutes.Check(Routes(app => { app.ForPhone("the state").MapGet("/api/state", () => ""); app.ForPhone("keys").MapPost("/api/numpad/{key}", () => ""); app.ForPhone("any").MapGet("/api/{section}/debug", () => ""); }), ok));
+        Assert.Contains("GET /api/{section}/debug [browser too]: any", ok.ToString()); // as /api/state/debug
         Assert.Contains("GET /api/state [browser too]: the state", ok.ToString());
         Assert.Contains("POST /api/numpad/{key}: keys", ok.ToString());
         Assert.Equal(1, PhoneRoutes.Check(Routes(app => app.MapGet("/api/state", () => "")), new StringWriter()));
