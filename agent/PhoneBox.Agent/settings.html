@@ -5691,7 +5691,7 @@ async function addBrowser() {
   const add = $('browserAdd');
   if (add.disabled) return;
   add.disabled = true;
-  const mine = ++browserAttempt;
+  let mine = ++browserAttempt;
   let r;
   try { r = await (await fetch('/api/browsers/start?viewOnly=' + ($('browserAccess').value === 'view'), { method: 'POST' })).json(); } catch (_) { toast(t('s.js.pairFailed'), true); add.disabled = false; return; }
   const cancel = () => fetch('/api/browsers/cancel?attempt=' + encodeURIComponent(r.attempt), { method: 'POST' }).catch(() => {});
@@ -5704,6 +5704,8 @@ async function addBrowser() {
     h('b', {}, t('s.browser.code')),
     h('code', { id: 'browserCode', style: { fontSize: '28px', letterSpacing: '3px', userSelect: 'all' } }, r.code),
     left);
+  runModalClose(); // displaced dialog cleanup runs before replacing the modal body (#1656 review note)
+  mine = ++browserAttempt; // cleanup of a prior browser pairing increments browserAttempt: keep this one current
   $('modalBody').replaceChildren(
     h('h3', {}, t('s.browser.add')),
     h('p', { class: 'hint', style: 'margin:0' }, t('s.browser.open')),
@@ -5973,6 +5975,7 @@ function reviewPlugin(e, opener) {
 // the shared dialog gets a dialog role, focus on its title and the confirm button next to Cancel while a plugin dialog is
 // open, and gives all of that back when it closes; a staged upload is forgotten unless it was installed
 function pluginDialogShell(confirm, { opener, token, settled }) {
+  runModalClose(); // displaced dialog cleanup runs before replacing listeners or buttons (#1656 review note)
   const box = $('modal').querySelector('.modal-box');
   $('pluginConfirm')?.remove();
   $('modalClose').before(confirm);
@@ -8223,6 +8226,7 @@ function openFeedImportModal() {
     toast(toastMsg + limitMsg);
   };
 
+  runModalClose(); // displaced dialog cleanup runs before replacing the modal body (#1656 review note)
   $('modalBody').replaceChildren(
     h('h3', {}, t('s.feeds.importTitle')),
     h('p', { class: 'hint', style: 'margin:0 0 12px' }, t('s.feeds.importHint')),
@@ -12443,6 +12447,7 @@ function mdBlocks(md) {
 }
 let changelogRun = 0; // a closed dialog ignores its late answer
 async function openChangelog() {
+  runModalClose(); // displaced dialog cleanup runs before taking the new generation (#1656 review note)
   const run = ++changelogRun;
   const title = h('h3', {}, t('s.upd.changelogTitle'));
   const body = h('div', { class: 'changelog', 'aria-live': 'polite' }, h('p', { class: 'hint' }, t('s.upd.changelogLoading')));
@@ -13054,6 +13059,7 @@ function openCrop(url, look, { width, height }, use, opener) {
     } }, img);
   const zoom = h('input', { type: 'range', min: 100, max: 400, step: 1, 'aria-label': t('s.js.photoBgCropZoom'), style: { flex: '1', minWidth: '120px' }, oninput: (e) => zoomTo(+e.target.value) });
   const out = h('output', { style: { fontVariantNumeric: 'tabular-nums' } });
+  runModalClose(); // displaced dialog cleanup runs before replacing the modal body (#1656 review note)
   $('modalBody').replaceChildren(
     h('h3', {}, t('s.js.photoBgCrop')),
     h('p', { class: 'hint', style: { margin: 0 } }, t('s.js.photoBgCropHint')),
