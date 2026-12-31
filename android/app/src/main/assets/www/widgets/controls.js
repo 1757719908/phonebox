@@ -92,6 +92,26 @@ async function micsOn() {
   const text = r.mics === 'unmuted' ? tp('Microphones unmuted') : r.mics === 'none' ? tp('No microphone muted by PhoneBox to unmute')
     : tp('A microphone could not be unmuted');
   toast(text, r.ok ? 'ok' : 'err', '', 4);
+  return r.mics;
+}
+// "Unmute audio + microphones" (#2830): opens again only the microphones and outputs the emergency mute switched off
+function panicOnText(r) {
+  const m = r.mics, o = r.outputs;
+  if (m === 'pending') return tp('A microphone could not be muted; retrying');
+  if (m === 'none' && o === 'none') return tp('No audio device muted by PhoneBox to unmute');
+  if (m === 'failed' && o === 'failed') return tp('Audio and microphones could not be unmuted');
+  if (m === 'failed') return tp('A microphone could not be unmuted');
+  if (o === 'failed') return tp('An output could not be unmuted');
+  if (m === 'unmuted' && o === 'unmuted') return tp('Audio and microphones unmuted');
+  if (o === 'unmuted') return tp('Audio unmuted');
+  return tp('Microphones unmuted');
+}
+async function panicOn() {
+  let r;
+  try { r = await deckCommand('panic-on'); }
+  catch (e) { if (!e.result?.mics && !e.result?.outputs) throw e; r = e.result; }
+  toast(panicOnText(r), r.ok ? 'ok' : 'err', '', 4);
+  return r;
 }
 function slider(label, send, max = 100, followFocused = false) {
   const input = h('input', 'deck-slider'); input.type = 'range'; input.min = 0; input.max = max; input.step = 1;
@@ -1520,7 +1540,8 @@ export function registerDeckWidget(type, title, mode = type) {
     create(box, { o, page, w, at }) {
       box.classList.add('control-deck');
       const heading = h('div', 'w-title', o.title || en(title));
-      heading.hidden = (mode === 'remote' && o.hideTitle === true) || (mode === 'remote' && o.layout === 'strip');
+      heading.hidden = (mode === 'remote' && o.hideTitle === true) || (mode === 'remote' && o.layout === 'strip')
+        || (mode === 'panic' && o.iconOnly === true && !o.title); // the icon stands for the name; a title of one's own stays
       box.append(heading);
       const meterView = METER_TYPES.has(type) ? { box, page } : null;
       if (meterView) meterViews.add(meterView);
@@ -1548,11 +1569,75 @@ export function registerDeckWidget(type, title, mode = type) {
       else if (mode === 'panic' || mode === 'mics-camera-off') {
         const label = mode === 'panic' ? tp('Mute audio + microphones') : tp('Mute microphones + stop OBS camera');
         const action = mode === 'panic' ? () => deckCommand('panic') : micsCameraOff;
-        const press = o.longPress === true ? heldButton(box, label, action) : null;
-        if (!press) box.append(button(label, action));
-        // shown only while there is something to open again, so the widget looks as before until it is used
-        const unmute = button(tp('Unmute microphones'), micsOn); unmute.hidden = true; box.append(unmute);
-        component = { render(data) { unmute.hidden = !(data.micsToUnmute > 0); }, destroy() { press?.destroy(); } };
+        // #2830: both off, so the two buttons stay. Toggle is one button driven by agent state. Icon-only keeps the same name.
+        if (mode === 'panic' && (o.toggle === true || o.iconOnly === true)) {
+          const toggle = o.toggle === true, iconOnly = o.iconOnly === true;
+          let canUnmute = false;
+          const canUnmuteFrom = (s) => !s.panicPending && ((s.micsToUnmute || 0) + (s.outputsToUnmute || 0)) > 0;
+          const name = () => (toggle && canUnmute) ? tp('Unmute audio + microphones') : label;
+          const face = () => iconOnly ? icon((toggle && canUnmute) ? 'volume-2' : 'volume-x') : name();
+          const paint = (b) => {
+            const shown = face();
+            if (typeof shown === 'string') b.textContent = shown; else b.replaceChildren(shown);
+            b.setAttribute('aria-label', name());
+          };
+          const run = async () => {
+            let r = null;
+            let stamp = epoch;
+            const wasUnmute = canUnmute;
+            try {
+              if (wasUnmute) r = await panicOn();
+              else await action();
+            } finally {
+              stamp = epoch;
+              const s = await deckState(true).catch(() => null);
+              if (stamp === epoch) {
+                if (s) {
+                  canUnmute = canUnmuteFrom(s);
+                } else if (wasUnmute && r) {
+                  canUnmute = r.mics !== 'pending' && (r.mics === 'failed' || r.outputs === 'failed');
+                }
+                paint(main);
+              }
+            }
+          };
+          const clickHandler = toggle ? run : action;
+          const main = h('button', o.longPress === true ? 'deck-hold' : 'deck-button', face());
+          main.type = 'button';
+          main.setAttribute('aria-label', name());
+          let press = null;
+          if (o.longPress === true) {
+            let timer = 0;
+            press = watchPress(main, () => {
+              timer = setTimeout(async () => {
+                press.release(); haptic(); main.disabled = true;
+                try { await clickHandler(); } catch (e) { fail(e); } finally { main.disabled = false; }
+              }, EMERGENCY_HOLD_MS);
+            }, () => clearTimeout(timer));
+            box.append(main, h('div', 'deck-caption', tp('Hold to activate')));
+          } else {
+            main.onclick = async () => { haptic(); main.disabled = true; try { await clickHandler(); } catch (e) { fail(e); } finally { main.disabled = false; } };
+            box.append(main);
+          }
+          const unmute = button(tp('Unmute microphones'), micsOn); unmute.hidden = true;
+          if (!toggle) box.append(unmute);
+          component = {
+            render(data, fresh = true) {
+              if (fresh) {
+                canUnmute = canUnmuteFrom(data);
+                paint(main);
+              }
+              if (!toggle) unmute.hidden = !(data.micsToUnmute > 0);
+            },
+            destroy() { press?.destroy(); },
+          };
+        } else {
+          const press = o.longPress === true ? heldButton(box, label, action) : null;
+          if (!press) box.append(button(label, action));
+          // shown only while there is something to open again, so the widget looks as before until it is used
+          const unmute = button(tp('Unmute microphones'), micsOn); unmute.hidden = true; box.append(unmute);
+          component = { render(data) { unmute.hidden = !(data.micsToUnmute > 0); }, destroy() { press?.destroy(); } };
+        }
       }
       else if (mode === 'desktops') box.append(button(tp('← Desktop'), () => deckCommand('desktop', { value: -1 })), button(tp('Desktop →'), () => deckCommand('desktop', { value: 1 })));
       else if (mode === 'system') box.append(button(tp('Lock'), () => deckCommand('lock')), button(tp('Display off'), () => deckCommand('monitor-off')));
@@ -1601,7 +1686,7 @@ export function registerDeckWidget(type, title, mode = type) {
           if (loading || !alive || (!render && !component)) return;
           loading = true;
           const stamp = epoch;
-          try { const data = await deckState(false, !!meterView && meterShown(meterView)); /* a neighbour or dimmed page asks for no levels */ if (alive && (!muteOnly || stamp === epoch)) { render?.(data, stamp === epoch); component?.render(data); box.classList.remove('deck-offline'); if (meterView) kickLevels(); } }
+          try { const data = await deckState(false, !!meterView && meterShown(meterView)); /* a neighbour or dimmed page asks for no levels */ if (alive && (!muteOnly || stamp === epoch)) { render?.(data, stamp === epoch); component?.render(data, stamp === epoch); box.classList.remove('deck-offline'); if (meterView) kickLevels(); } }
           catch (_) { if (alive && (!muteOnly || stamp === epoch)) { if (muteOnly) render({}); else box.classList.add('deck-offline'); } }
           finally { loading = false; }
         },
