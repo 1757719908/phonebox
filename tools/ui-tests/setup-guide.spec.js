@@ -562,11 +562,13 @@ test('the saved look marker is kept until the next look saves (#1699 follow-up)'
   await page.evaluate(() => {
     const real = window.fetch.bind(window);
     window.fetch = (url, init) => (String(url).includes('/api/settings') && init?.method === 'PUT')
-      ? Promise.resolve(new Response(JSON.stringify({ error: 'nope' }), { status: 500, headers: { 'Content-Type': 'application/json' } }))
+      ? (window.__failedSaves = (window.__failedSaves || 0) + 1, Promise.resolve(new Response(JSON.stringify({ error: 'nope' }), { status: 500, headers: { 'Content-Type': 'application/json' } })))
       : real(url, init);
   });
   await page.locator('#guideLook-work').click();
   await expect(page.locator('#guideLook-work')).toHaveAttribute('aria-pressed', 'true');
   await page.locator('#save').click();
-  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('pb-guide-look') || 'null')?.look)).toBe('desk');
+  await expect.poll(() => page.evaluate(() => window.__failedSaves)).toBe(1); // the save really was tried
+  await page.waitForTimeout(200);
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('pb-guide-look') || 'null')?.look)).toBe('desk');
 });
